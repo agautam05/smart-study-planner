@@ -1,63 +1,112 @@
-<!-- dashboard.html -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard · Smart Study Planner</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet">
 </head>
-<body class="app-body">
-  <div class="app-container">
-    <!-- left sidebar -->
+<body>
+  <div class="app-layout">
+    <!-- Sidebar (same on all pages) -->
     <aside class="sidebar">
-      <div class="sidebar-header">📘 Study Planner</div>
+      <div class="sidebar-header">
+        <h2 class="logo-small">📘 Study Planner</h2>
+      </div>
       <nav class="sidebar-nav">
         <a href="dashboard.html" class="nav-item active">📊 Dashboard</a>
         <a href="subjects.html" class="nav-item">📚 Subjects</a>
         <a href="progress.html" class="nav-item">📈 Progress</a>
-        <a href="#" id="logoutBtn" class="nav-item logout">🚪 Logout</a>
       </nav>
+      <div class="sidebar-footer">
+        <button id="logoutBtn" class="btn-logout">🚪 Log out</button>
+      </div>
     </aside>
 
-    <!-- main content -->
+    <!-- Main content -->
     <main class="main-content">
-      <div class="welcome-header">
-        <h2>👋 Welcome back, student!</h2>
-        <button id="generatePlanBtn" class="primary-btn">✨ Generate study plan</button>
-      </div>
+      <header class="content-header">
+        <h1>Today's study plan</h1>
+        <button id="generatePlanBtn" class="btn btn-primary">⚡ Generate study plan</button>
+      </header>
 
-      <!-- today's study plan cards -->
-      <section class="dashboard-section">
-        <h3>📅 Today's study plan</h3>
-        <div id="todayPlanContainer" class="task-list">
-          <!-- dynamic tasks will appear here -->
-          <p class="placeholder-text">No plan yet. Click "Generate study plan".</p>
-        </div>
-      </section>
-
-      <!-- widgets row -->
-      <div class="widgets-grid">
-        <div class="widget-card">
-          <h4>📌 Upcoming exams</h4>
-          <ul id="upcomingExamsList" class="compact-list">
-            <li class="placeholder-text">Add subjects to see exams</li>
-          </ul>
-        </div>
-        <div class="widget-card">
-          <h4>📊 Study stats</h4>
-          <div id="statsWidget">
-            <p>Subjects: <span id="statSubjects">0</span></p>
-            <p>Total daily hrs: <span id="statHours">0</span></p>
-            <p>Tasks completed: <span id="statCompleted">0</span>/<span id="statTotalTasks">0</span></p>
-          </div>
-        </div>
+      <div id="studyTasksContainer" class="tasks-grid">
+        <!-- Tasks will be injected here -->
+        <p class="loading">Loading your plan...</p>
       </div>
     </main>
   </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/app.js"></script>
+  <script>
+    (async function() {
+      // Protect route: redirect if not logged in
+      const user = await requireAuth();
+      if (!user) return;
+
+      // Load and display study tasks
+      await loadStudyPlan();
+
+      // Generate plan button
+      document.getElementById('generatePlanBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('generatePlanBtn');
+        btn.disabled = true;
+        btn.textContent = 'Generating...';
+        await generateStudyPlan();
+        await loadStudyPlan();
+        btn.disabled = false;
+        btn.textContent = '⚡ Generate study plan';
+      });
+
+      // Logout
+      document.getElementById('logoutBtn').addEventListener('click', async () => {
+        await signOut();
+        window.location.href = 'index.html';
+      });
+    })();
+
+    async function loadStudyPlan() {
+      const container = document.getElementById('studyTasksContainer');
+      container.innerHTML = '<p class="loading">Loading...</p>';
+
+      const tasks = await fetchStudyPlan();
+      if (!tasks || tasks.length === 0) {
+        container.innerHTML = '<p class="empty-state">No tasks yet. Click "Generate study plan" to create one.</p>';
+        return;
+      }
+
+      // Group by subject for better display
+      let html = '';
+      tasks.forEach(task => {
+        html += `
+          <div class="task-card" data-task-id="${task.id}">
+            <div class="task-header">
+              <h3>${task.subject_name}</h3>
+              <span class="task-date">${new Date(task.study_date).toLocaleDateString()}</span>
+            </div>
+            <div class="task-body">
+              <span class="task-hours">${task.study_hours} hour(s)</span>
+              <label class="checkbox-label">
+                <input type="checkbox" class="task-complete" ${task.completed ? 'checked' : ''} data-task-id="${task.id}">
+                <span>Completed</span>
+              </label>
+            </div>
+          </div>
+        `;
+      });
+      container.innerHTML = html;
+
+      // Attach checkbox listeners
+      document.querySelectorAll('.task-complete').forEach(cb => {
+        cb.addEventListener('change', async (e) => {
+          const taskId = e.target.dataset.taskId;
+          const completed = e.target.checked;
+          await updateTaskCompletion(taskId, completed);
+        });
+      });
+    }
+  </script>
 </body>
 </html>

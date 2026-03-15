@@ -1,67 +1,137 @@
-<!-- subjects.html -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Subjects · Smart Study Planner</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet">
 </head>
-<body class="app-body">
-  <div class="app-container">
+<body>
+  <div class="app-layout">
     <aside class="sidebar">
-      <div class="sidebar-header">📘 Study Planner</div>
+      <div class="sidebar-header">
+        <h2 class="logo-small">📘 Study Planner</h2>
+      </div>
       <nav class="sidebar-nav">
         <a href="dashboard.html" class="nav-item">📊 Dashboard</a>
         <a href="subjects.html" class="nav-item active">📚 Subjects</a>
         <a href="progress.html" class="nav-item">📈 Progress</a>
-        <a href="#" id="logoutBtn" class="nav-item logout">🚪 Logout</a>
       </nav>
+      <div class="sidebar-footer">
+        <button id="logoutBtn" class="btn-logout">🚪 Log out</button>
+      </div>
     </aside>
 
     <main class="main-content">
-      <h2>📚 Manage subjects</h2>
+      <header class="content-header">
+        <h1>Your subjects</h1>
+      </header>
 
-      <div class="form-card">
-        <h3>➕ Add new subject</h3>
+      <section class="add-subject-card">
+        <h2>Add new subject</h2>
         <form id="subjectForm">
           <div class="form-row">
-            <div class="input-group">
-              <label>Subject name</label>
-              <input type="text" id="subjectName" placeholder="e.g. Mathematics" required>
+            <div class="form-group">
+              <label for="subjectName">Subject name</label>
+              <input type="text" id="subjectName" required>
             </div>
-            <div class="input-group">
-              <label>Exam date</label>
+            <div class="form-group">
+              <label for="examDate">Exam date</label>
               <input type="date" id="examDate" required>
             </div>
           </div>
           <div class="form-row">
-            <div class="input-group">
-              <label>Difficulty</label>
+            <div class="form-group">
+              <label for="difficulty">Difficulty</label>
               <select id="difficulty" required>
                 <option value="Easy">Easy</option>
-                <option value="Medium">Medium</option>
+                <option value="Medium" selected>Medium</option>
                 <option value="Hard">Hard</option>
               </select>
             </div>
-            <div class="input-group">
-              <label>Daily study hours</label>
+            <div class="form-group">
+              <label for="dailyHours">Daily study hours</label>
               <input type="number" id="dailyHours" min="0.5" step="0.5" value="1" required>
             </div>
           </div>
-          <button type="submit" class="primary-btn">Add subject</button>
+          <button type="submit" class="btn btn-primary">➕ Add subject</button>
         </form>
-      </div>
+      </section>
 
-      <div class="subjects-grid" id="subjectsList">
-        <!-- subject cards injected via js -->
-        <p class="placeholder-text">No subjects yet. Add one above.</p>
-      </div>
+      <section id="subjectsList" class="subjects-grid">
+        <!-- Subjects will be injected -->
+        <p class="loading">Loading subjects...</p>
+      </section>
     </main>
   </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/app.js"></script>
+  <script>
+    (async function() {
+      const user = await requireAuth();
+      if (!user) return;
+
+      await loadSubjects();
+
+      document.getElementById('subjectForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('subjectName').value;
+        const examDate = document.getElementById('examDate').value;
+        const difficulty = document.getElementById('difficulty').value;
+        const dailyHours = parseFloat(document.getElementById('dailyHours').value);
+
+        const { error } = await addSubject({ name, examDate, difficulty, dailyHours });
+        if (error) {
+          alert('Error: ' + error.message);
+        } else {
+          document.getElementById('subjectForm').reset();
+          await loadSubjects();
+        }
+      });
+
+      document.getElementById('logoutBtn').addEventListener('click', async () => {
+        await signOut();
+        window.location.href = 'index.html';
+      });
+    })();
+
+    async function loadSubjects() {
+      const container = document.getElementById('subjectsList');
+      container.innerHTML = '<p class="loading">Loading...</p>';
+      const subjects = await fetchSubjects();
+      if (!subjects || subjects.length === 0) {
+        container.innerHTML = '<p class="empty-state">No subjects yet. Add one above.</p>';
+        return;
+      }
+
+      let html = '';
+      subjects.forEach(sub => {
+        html += `
+          <div class="subject-card">
+            <div class="subject-header">
+              <h3>${sub.subject_name}</h3>
+              <button class="btn-delete" data-id="${sub.id}">✖</button>
+            </div>
+            <p><strong>Exam:</strong> ${new Date(sub.exam_date).toLocaleDateString()}</p>
+            <p><strong>Difficulty:</strong> ${sub.difficulty}</p>
+            <p><strong>Daily hours:</strong> ${sub.daily_hours}</p>
+          </div>
+        `;
+      });
+      container.innerHTML = html;
+
+      document.querySelectorAll('.btn-delete').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          const id = e.target.dataset.id;
+          if (confirm('Delete this subject? It will also remove related study tasks.')) {
+            await deleteSubject(id);
+            await loadSubjects();
+          }
+        });
+      });
+    }
+  </script>
 </body>
 </html>
